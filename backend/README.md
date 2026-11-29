@@ -8,7 +8,7 @@ Las instrucciones históricas siguientes corresponden a las primeras fases y se 
 
 ## Referencia de las primeras fases
 
-La Fase 3 construyó una API base con Express y TypeScript y comprobó su conexión con la base `autorent`. El estudiante confirmó las comprobaciones de diagnóstico y las operaciones de registro, inicio de sesión y perfil de la Fase 4. Continúa con la [guía del catálogo de la Fase 5](../docs/phase5-catalog-guide.md). Los pasos siguientes se conservan como referencia para instalaciones nuevas.
+Esta API Express funciona con MySQL. Consulte la [guía de reproducción de la entrega](../docs/poe/README.md) para elegir el entorno local y ejecutar las pruebas.
 
 La Fase 2 ya quedó aplicada en tu servicio `MySQL84`: conserva sus tablas y datos. No vuelvas a ejecutar la migración ni las semillas para iniciar esta API. El error `1050: Table 'usuarios' already exists` significa que intentaste crear una tabla existente.
 
@@ -206,6 +206,6 @@ El proyecto usa Node.js 24 y módulos ESM. Las versiones concretas de dependenci
 
 La implementación pasó la comprobación de tipos, la compilación y 21 pruebas automatizadas de configuración y HTTP. Además, pasó 13 comprobaciones con una instancia temporal de MySQL 8.4.13: permisos de la cuenta, sesiones UTC, conservación de fechas e importes, liberación de conexiones, errores de inicio, caída y recuperación de MySQL y cierre del servidor. Los procesos temporales se detuvieron y sus archivos privados se retiraron al terminar. Estas pruebas no cambiaron tu servicio `MySQL84` ni configuraron su cuenta `autorent_app`.
 
-La Fase 3 quedó confirmada el 27 de octubre de 2026 a las 04:25 UTC: ambos endpoints respondieron con `success: true` y el segundo incluyó `database: "connected"`. La Fase 4 también quedó confirmada con registro, inicio de sesión y perfil correctos. Continúa con la [guía de la Fase 5](../docs/phase5-catalog-guide.md) y confirma las consultas del catálogo antes de avanzar. Todavía no hay operaciones de reservas ni aplicación Flutter generada.
+Después de verificar la salud de la API, puede probar catálogo, reservas y alquileres con la [guía de operaciones](../docs/api/operations.md).
 
 Contrato de respuestas y códigos HTTP: [documentación de diagnóstico](../docs/api/health.md).

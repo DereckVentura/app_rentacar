@@ -1,9 +1,3 @@
-# AutoRent
+# Entrega de Programación Orientada a Eventos
 
-Abre la aplicación en https://autorent-molina.lovosdavid.chatgpt.site.
-
-El instalador Android actualizado está en **output/AutoRent.apk**. Para abrirlo en el emulador de este equipo, utiliza **abrir-android.cmd**.
-
-El acceso privado del administrador se conserva en **backend/.private/ACCESO-AUTORENT.txt**. No compartas ese archivo con clientes.
-
-La documentación se actualizará por separado.
+La [página principal](README.md) reúne el código y los materiales de AutoRent. La [guía de reproducción](docs/poe/README.md) incluye los pasos para ejecutar la web, Android y la API local.

@@ -205,4 +205,4 @@ Las respuestas controladas usan la misma envoltura del resto de la API:
 
 El texto anterior ilustra la forma; el mensaje concreto depende del campo. Las respuestas no exponen SQL, credenciales ni trazas internas. Una lista sin coincidencias es una respuesta correcta `200`.
 
-La comprobación guiada en Windows está en [Fase 5: catálogo](../phase5-catalog-guide.md).
+Los pasos para levantar la API Express y ejecutar sus pruebas están en la [guía de reproducción](../poe/README.md).

@@ -140,4 +140,4 @@ El control de roles queda preparado para las siguientes rutas del negocio. Esta 
 
 La herramienta local `npm.cmd run user:promote -- --email "estudiante@example.test"` permite convertir una cuenta activa ya registrada en administrador. Es una operación local para quien controla el servidor; el registro público no permite hacerlo. No hace falta ejecutarla para validar esta fase.
 
-Esta entrega no incluye renovación automática del JWT, cierre de sesión en el servidor, recuperación de contraseña, verificación de correo ni pantallas Flutter. Al vencer el token, vuelve a iniciar sesión. Las pruebas completas de Windows están en la [guía de la Fase 4](../phase4-auth-guide.md).
+En la API Express local, vuelva a iniciar sesión al vencer el token. La [guía de reproducción](../poe/README.md) identifica el cliente Flutter y la API web de la entrega.

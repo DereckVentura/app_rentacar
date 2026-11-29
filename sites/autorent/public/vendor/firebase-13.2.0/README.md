@@ -1,0 +1,1 @@
+Firebase JavaScript SDK 13.2.0. Apache-2.0. Official distribution: https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js and firebase-auth.js. The auth module app import points to its same-origin sibling. No analytics included. Source and license: https://github.com/firebase/firebase-js-sdk/tree/firebase%4013.2.0
