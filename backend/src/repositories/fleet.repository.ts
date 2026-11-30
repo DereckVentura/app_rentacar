@@ -85,7 +85,10 @@ export class MySqlFleetRepository implements FleetRepository {
       if (locked.length === 0) throw new ApiError(404, 'VEHICLE_NOT_FOUND', 'El vehículo no existe.');
       const current = await read(connection, id);
       const input: FleetInput = { ...current, ...patch };
-      if (current.kilometraje !== null && (input.kilometraje === null || input.kilometraje < current.kilometraje)) throw new ApiError(409, 'MILEAGE_DECREASE', 'El kilometraje no puede reducirse ni borrarse.');
+      if (patch.kilometraje !== undefined && current.kilometraje !== null &&
+          (patch.kilometraje === null || patch.kilometraje <= current.kilometraje)) {
+        throw new ApiError(409, 'MILEAGE_DECREASE', 'El nuevo kilometraje debe ser mayor que el último registrado.');
+      }
       const [active] = await connection.execute<IdRow[]>("SELECT id, estado FROM reservas WHERE vehiculo_id = ? AND (estado = 'en_curso' OR (estado = 'confirmada' AND fin_utc > UTC_TIMESTAMP(6)) OR (estado='pendiente' AND creado_en + INTERVAL 3 HOUR > UTC_TIMESTAMP(6))) LIMIT 1 FOR UPDATE", [id]);
       if (active.length) {
         const identityChanged = ['marca', 'modelo', 'anio', 'placa'].some((key) => input[key as keyof FleetInput] !== current[key as keyof FleetInput]);

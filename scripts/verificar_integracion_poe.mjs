@@ -111,10 +111,26 @@ try {
     assert.match(invalid.message,/999[.]999/);
   }
   assert.equal((await call('/admin/vehicles/2',{method:'PATCH',token:admin,body:{kilometraje:'999999'}})).vehicle.kilometraje,999999);
+  for(const kilometraje of [999998,999999,null]){
+    await call('/admin/vehicles/2',{method:'PATCH',token:admin,body:{kilometraje},expected:409});
+  }
+  assert.equal((await call('/admin/vehicles/2',{method:'PATCH',token:admin,body:{descripcion:'Vehículo de prueba'}})).vehicle.kilometraje,999999);
+  const delivery=await seed('pagada',utc(time(-7,'09:00')),utc(time(-6,'09:00')));
+  await db.prepare("UPDATE reservations SET km_out=NULL WHERE id=?").bind(delivery.id).run();
+  await db.prepare("UPDATE vehicles SET data=json_set(data,'$.kilometraje',200) WHERE id=1").run();
+  await call('/admin/reservations/'+delivery.id+'/checkout',{method:'POST',token:admin,body:{kilometraje:200},expected:409});
+  await call('/admin/reservations/'+delivery.id+'/checkout',{method:'POST',token:admin,body:{kilometraje:210}});
+  assert.equal((await call('/vehicles/1')).vehicle.kilometraje,210);
   const rental=await seed('en_curso',utc(time(-3,'09:00')),utc(time(-2,'09:00')));
   await call('/admin/reservations/'+rental.id+'/return',{method:'POST',token:admin,body:{kilometraje:1000000},expected:400});
+  for(const kilometraje of [209,210]){
+    const rejected=await call('/admin/reservations/'+rental.id+'/return',{method:'POST',token:admin,body:{kilometraje},expected:409});
+    assert.equal(rejected.code,'INVALID_MILEAGE');
+  }
+  assert.equal((await call('/reservations/'+rental.id,{token:client})).reservation.estado,'en_curso');
   await call('/admin/reservations/'+rental.id+'/return',{method:'POST',token:admin,body:{kilometraje:999999}});
   assert.equal((await call('/reservations/'+rental.id,{token:client})).reservation.km_regreso,999999);
+  assert.equal((await call('/vehicles/1')).vehicle.kilometraje,999999);
   console.log('Fin de mes: disponibilidad, cotización, creación, reintento y rechazo del solapamiento. Kilometraje: límite validado en flota y devolución.');
 
 }finally{await worker.dispose();}

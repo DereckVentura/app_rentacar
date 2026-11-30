@@ -16,7 +16,7 @@ import { activeReservationSql, awaitingReviewSql, changeableReservationSql, chan
 import { chatKnowledge, knowledgePrefix } from '../../../../lib/chat-knowledge';
 import { expireReservations } from '../../../../lib/reservation-lifecycle';
 import { editVehicle, FleetError, saveCatalogRow } from '../../../../lib/fleet-admin';
-import { mileageMessage, parseMileage } from '../../../../lib/mileage';
+import { mileageIncreaseMessage, mileageMessage, parseMileage } from '../../../../lib/mileage';
 import { bookingInstant, reservedMessage } from '../../../../lib/availability';
 import { fleet, locations, documents, business } from '../../../../lib/fleet';
 
@@ -109,7 +109,7 @@ async function reservation(r:J){
   color:v.ficha.color,inicio_utc:r.inicio,fin_utc:r.fin,total:money(r.total),precio_dia_aplicado:money(r.price),
   unidades_cobradas:r.days,telefono:r.contact_phone,cliente_nombre:`${u?.nombres||''} ${u?.apellidos||''}`.trim(),
   entrega_nombre:ls.find(l=>l.id===r.pickup)?.nombre,devolucion_nombre:ls.find(l=>l.id===r.dropoff)?.nombre,
-  km_salida:r.km_out,km_regreso:r.km_in};
+  km_salida:r.km_out,km_regreso:r.km_in,kilometraje_actual:v?.kilometraje??null};
 }
 async function owned(req:Request,id:number){const u=await user(req),r=await db().prepare('SELECT * FROM reservations WHERE id=?').bind(id).first<J>();if(!r)throw new Fault(404,'Reserva no encontrada.');if(u.rol!=='administrador'&&u.id!==r.user_id)throw new Fault(403,'Esta reserva pertenece a otra cuenta.');return {u,r};}
 async function execute(req:Request){
@@ -677,10 +677,33 @@ async function execute(req:Request){
   }
   if(/^\/admin\/vehicles(\/\d+)?$/.test(path)&&['POST','PATCH'].includes(method)){
    const id=Number(path.split('/')[3])||null, old=id?await vehicle(id):{};
-   return {vehicle:await saveCatalogRow(db(),'vehicles',id,editVehicle(b,old,await places(),(await catalogs()).categorias))};
+   return {vehicle:await saveCatalogRow(db(),'vehicles',id,editVehicle(b,old,await places(),(await catalogs()).categorias),id===null?undefined:old.kilometraje??null)};
   }
   if(/^\/admin\/reservations\/\d+\/(checkout|return)$/.test(path)&&method==='POST'){
-   const id=Number(path.split('/')[3]),r=await db().prepare('SELECT * FROM reservations WHERE id=?').bind(id).first<J>();if(!r)throw new Fault(404,'Reserva no encontrada.');const returning=path.endsWith('/return'),km=parseMileage(b.kilometraje);if(km===null)throw new Fault(400,mileageMessage);if(returning&&km<r.km_out)throw new Fault(400,'El kilometraje de regreso no puede ser menor que el de salida.');if(!returning&&r.document_id){if(b.licencia_valida!==true)throw new Fault(400,'Revisa la licencia y confirma que es válida antes de entregar el vehículo.');const doc=await db().prepare('SELECT * FROM driver_documents WHERE id=?').bind(r.document_id).first<J>();if(!doc||doc.expires_on<new Date(Date.parse(r.fin)-6*3600000-1).toISOString().slice(0,10))throw new Fault(409,'La licencia no está vigente para esta reserva.');await db().prepare("UPDATE driver_documents SET status='verificada' WHERE id=?").bind(r.document_id).run();}if(r.estado!==(returning?'en_curso':'pagada')&&!(r.estado==='confirmada'&&!returning&&!r.confirmed_at))throw new Fault(409,'El estado cambió.');await db().prepare(`UPDATE reservations SET estado=?,reviewed_by=?,review_note=?,${returning?'km_in':'km_out'}=? WHERE id=? AND estado=?`).bind(returning?'completada':'en_curso',(await user(req,true)).id,returning?'Alquiler finalizado.':'Vehículo entregado.',km,id,r.estado).run();return {ok:true};
+   const id=Number(path.split('/')[3]);
+   const r=await db().prepare('SELECT * FROM reservations WHERE id=?').bind(id).first<J>();
+   if(!r)throw new Fault(404,'Reserva no encontrada.');
+   const returning=path.endsWith('/return'),km=parseMileage(b.kilometraje);
+   if(km===null)throw new Fault(400,mileageMessage);
+   if(r.estado!==(returning?'en_curso':'pagada')&&!(r.estado==='confirmada'&&!returning&&!r.confirmed_at))throw new Fault(409,'El estado cambió.');
+   if(!returning&&r.document_id){
+    if(b.licencia_valida!==true)throw new Fault(400,'Revisa la licencia y confirma que es válida antes de entregar el vehículo.');
+    const doc=await db().prepare('SELECT * FROM driver_documents WHERE id=?').bind(r.document_id).first<J>();
+    if(!doc||doc.expires_on<new Date(Date.parse(r.fin)-6*3600000-1).toISOString().slice(0,10))throw new Fault(409,'La licencia no está vigente para esta reserva.');
+   }
+   const admin=await user(req,true);
+   const update=db().prepare(`UPDATE reservations SET estado=?,reviewed_by=?,review_note=?,${returning?'km_in':'km_out'}=? WHERE id=? AND estado=? RETURNING id`)
+    .bind(returning?'completada':'en_curso',admin.id,returning?'Alquiler finalizado.':'Vehículo entregado.',km,id,r.estado);
+   try{
+    const statements=[update];
+    if(!returning&&r.document_id)statements.push(db().prepare("UPDATE driver_documents SET status='verificada' WHERE id=? AND changes()=1").bind(r.document_id));
+    const [result]=await db().batch(statements);
+    if(!result.results.length)throw new Fault(409,'El estado cambió.');
+   }catch(error){
+    if(error instanceof Error&&error.message.includes('AUTORENT_MILEAGE_NOT_INCREASED'))throw new Fault(409,mileageIncreaseMessage,'INVALID_MILEAGE');
+    throw error;
+   }
+   return {ok:true};
   }
   if(path==='/admin/business'&&['PUT','PATCH'].includes(method)){await db().prepare('UPDATE settings SET data=? WHERE key=?').bind(JSON.stringify(b),'business').run();return {business:b};}
  }

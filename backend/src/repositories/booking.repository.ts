@@ -201,7 +201,7 @@ export class MySqlBookingRepository {
       if (vehicle.estado_operativo !== 'operativo') fail(409, 'VEHICLE_UNAVAILABLE', 'El vehículo no está operativo.');
       const now = await clock(connection);
       if (instant(now) < instant(reservation.inicio_utc) || instant(now) >= instant(reservation.fin_utc)) fail(409, 'CHECKOUT_TIME', 'La entrega debe registrarse durante el período reservado.');
-      if (vehicle.kilometraje === null || input.kilometraje < vehicle.kilometraje) fail(400, 'INVALID_MILEAGE', 'El kilometraje de salida no puede ser menor que el actual.');
+      if (vehicle.kilometraje === null || input.kilometraje <= vehicle.kilometraje) fail(400, 'INVALID_MILEAGE', 'El nuevo kilometraje debe ser mayor que el último registrado.');
       const [open] = await connection.execute<Row[]>(`SELECT a.id FROM alquileres a JOIN reservas r ON r.id = a.reserva_id WHERE r.vehiculo_id = ? AND a.devolucion_real_utc IS NULL FOR UPDATE`, [reservation.vehiculo_id]);
       if (open.length) fail(409, 'OPEN_RENTAL', 'Este vehículo todavía tiene un alquiler sin devolver.');
       await connection.execute('INSERT INTO alquileres (reserva_id, salida_real_utc, km_salida, entregado_por, observaciones_salida) VALUES (?, ?, ?, ?, ?)', [id, now, input.kilometraje, user.id, input.observaciones]);
@@ -213,12 +213,12 @@ export class MySqlBookingRepository {
   }
 
   async returnVehicle(user: User, id: number, input: ReturnInput) {
-    return this.change(user, id, async (connection, reservation) => {
+    return this.change(user, id, async (connection, reservation, vehicle) => {
       if (reservation.estado !== 'en_curso') fail(409, 'INVALID_STATE', 'La reserva debe tener un alquiler en curso.');
       const [rentals] = await connection.execute<Row[]>('SELECT id, km_salida FROM alquileres WHERE reserva_id = ? AND devolucion_real_utc IS NULL FOR UPDATE', [id]);
       const rental = rentals[0];
       if (!rental) fail(409, 'RENTAL_NOT_OPEN', 'No hay una entrega abierta para esta reserva.');
-      if (input.kilometraje < Number(rental.km_salida)) fail(400, 'INVALID_MILEAGE', 'El kilometraje de devolución no puede ser menor que el de salida.');
+      if (input.kilometraje <= Math.max(vehicle.kilometraje ?? -1, Number(rental.km_salida))) fail(400, 'INVALID_MILEAGE', 'El nuevo kilometraje debe ser mayor que el último registrado.');
       await location(connection, input.ubicacion_id);
       const now = await clock(connection);
       await connection.execute('UPDATE alquileres SET devolucion_real_utc = ?, km_regreso = ?, recibido_por = ?, observaciones_devolucion = ? WHERE id = ?', [now, input.kilometraje, user.id, input.observaciones, rental.id]);

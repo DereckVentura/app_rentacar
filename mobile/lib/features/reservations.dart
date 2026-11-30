@@ -813,6 +813,12 @@ class _ReservationDetailState extends State<ReservationDetail> {
   Future<void> operation(Json r, bool returning) async {
     final api = AppScope.of(context).api;
     final km = TextEditingController(), notes = TextEditingController();
+    final current = int.tryParse('${r['kilometraje_actual']}');
+    final departure = returning ? int.tryParse('${r['km_salida']}') : null;
+    final previous =
+        current == null || (departure != null && departure > current)
+        ? departure
+        : current;
     int? location;
     try {
       final places = returning
@@ -835,8 +841,13 @@ class _ReservationDetailState extends State<ReservationDetail> {
                     'Kilometraje ${returning ? 'de regreso' : 'de salida'} (máx. 999.999 km)',
                 controller: km,
                 keyboardType: TextInputType.number,
-                validator: mileageError,
+                inputFormatters: [mileageFormatter],
+                validator: (value) => mileageError(value, previous: previous),
               ),
+              if (previous != null)
+                HintBox(
+                  'Último kilometraje registrado: ${formatMileage(previous)} km',
+                ),
               if (returning)
                 DropdownButtonFormField<int>(
                   isExpanded: true,
@@ -864,7 +875,7 @@ class _ReservationDetailState extends State<ReservationDetail> {
               ),
             ],
             save: () async {
-              final mileage = int.parse(km.text.trim());
+              final mileage = parseMileage(km.text)!;
               if (!returning && r['documento'] != null) {
                 if (!await confirm(
                   context,

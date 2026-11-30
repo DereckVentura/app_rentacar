@@ -1,5 +1,5 @@
 import {vehicleCanBeBooked} from './vehicle-booking';
-import {mileageMessage, parseMileage} from './mileage';
+import {mileageIncreaseMessage, mileageMessage, parseMileage} from './mileage';
 
 type Row = Record<string, any>;
 export class FleetError extends Error {
@@ -69,6 +69,10 @@ export function editVehicle(body: Row, previous: Row, locations: Row[], categori
   if (locationId !== null && !ubicacion) throw new FleetError(400, 'Selecciona una ubicación activa.');
   const mileage = body.kilometraje === undefined ? previous.kilometraje ?? null : parseMileage(body.kilometraje);
   if (body.kilometraje != null && body.kilometraje !== '' && mileage === null) throw new FleetError(400, mileageMessage);
+  if (body.kilometraje !== undefined && previous.kilometraje != null &&
+      (mileage === null || mileage <= Number(previous.kilometraje))) {
+    throw new FleetError(409, mileageIncreaseMessage);
+  }
   const vehicle = {...previous, marca, modelo, categoria, categoria_id:categoria.id, anio, placa, ficha,
     kilometraje: mileage,
     descripcion: cleaned(body.descripcion === undefined ? previous.descripcion : body.descripcion, 1200),
@@ -79,9 +83,12 @@ export function editVehicle(body: Row, previous: Row, locations: Row[], categori
   return {...vehicle,reservable:vehicleCanBeBooked(vehicle,ubicacion??null)};
 }
 
-export async function saveCatalogRow(db: D1Database, table: 'vehicles' | 'locations', id: number | null, data: Row) {
+export async function saveCatalogRow(db: D1Database, table: 'vehicles' | 'locations', id: number | null, data: Row, previousMileage?: unknown) {
   if (id !== null) {
-    const result = await db.prepare(`UPDATE ${table} SET data=json_set(?, '$.id', id) WHERE id=? AND json_extract(data,'$.eliminado') IS NOT 1 RETURNING data`).bind(JSON.stringify(data), id).first<{data:string}>();
+    const guard = previousMileage === undefined ? '' : " AND json_extract(data,'$.kilometraje') IS ?";
+    const args = previousMileage === undefined ? [] : [previousMileage];
+    const result = await db.prepare(`UPDATE ${table} SET data=json_set(?, '$.id', id) WHERE id=? AND json_extract(data,'$.eliminado') IS NOT 1${guard} RETURNING data`).bind(JSON.stringify(data), id, ...args).first<{data:string}>();
+    if (!result && previousMileage !== undefined) throw new FleetError(409, 'El vehículo o su kilometraje cambió. Actualiza la ficha e intenta de nuevo.');
     if (!result) throw new FleetError(404, 'El registro ya no está disponible.');
     return JSON.parse(result.data);
   }

@@ -3,7 +3,8 @@
 import { FormEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Camera, CarFront, ChevronLeft, ChevronRight, ImagePlus, Trash2 } from 'lucide-react';
 import { canvasPhoto, imageCanvas } from '../lib/browser-photos';
-import { mileageMessage, parseMileage } from '../lib/mileage';
+import { formatMileage, mileageIncreaseMessage, mileageInputDigits, mileageMessage, parseMileage } from '../lib/mileage';
+import { MileageInput } from './mileage-input';
 
 type Row = Record<string, any>;
 type Photo = {url:string; alt:string};
@@ -100,7 +101,13 @@ export function VehicleEditor({vehicle,api,close,onSaved}: {vehicle:Row;api:(pat
     e.preventDefault();setBusy(true);setError('');
     const body=Object.fromEntries(new FormData(e.currentTarget));
     try {
-      if (body.kilometraje !== '' && parseMileage(body.kilometraje) === null) throw new Error(mileageMessage);
+      if (body.kilometraje === '') delete body.kilometraje;
+      else {
+        const reading=parseMileage(mileageInputDigits(String(body.kilometraje)));
+        if(reading===null)throw new Error(mileageMessage);
+        if(vehicle.kilometraje!=null&&reading<=Number(vehicle.kilometraje))throw new Error(mileageIncreaseMessage);
+        body.kilometraje=String(reading);
+      }
       await api(vehicle.id?`/admin/vehicles/${vehicle.id}`:'/admin/vehicles',vehicle.id?'PATCH':'POST',{...body,publicado:body.publicado==='si',anio_verificado:body.anio_verificado==='on',fotos:photos});
       await onSaved();close();
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
@@ -117,8 +124,9 @@ export function VehicleEditor({vehicle,api,close,onSaved}: {vehicle:Row;api:(pat
       return basicFields.has(key)!==advanced;
     }).map(([key,label,type='text'])=>{
       const value=vehicle[key]?.nombre??vehicle[key]??vehicle.ficha?.[key]??'';
-      if (key==='kilometraje') return <label key={key}>Kilometraje (máx. 999.999 km)
-        <input name={key} inputMode="numeric" pattern="[0-9]{1,6}" title={mileageMessage} defaultValue={value}/>
+      if (key==='kilometraje') return <label key={key}>Nuevo kilometraje (máx. 999.999 km)
+        {vehicle.kilometraje!=null&&<small>Último registrado: {formatMileage(vehicle.kilometraje)} km</small>}
+        <MileageInput/>
       </label>;
       return <label key={key}>{label}<input name={key} type={type} defaultValue={value}
         required={['marca','modelo','anio'].includes(key)} step={['precio_dia','motor_litros'].includes(key)?'0.01':undefined}

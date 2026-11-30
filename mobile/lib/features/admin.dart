@@ -260,7 +260,6 @@ class _VehicleEditorState extends State<VehicleEditor> {
       'modelo',
       'anio',
       'placa',
-      'kilometraje',
       'precio_dia',
       'descripcion',
     ]) {
@@ -269,6 +268,7 @@ class _VehicleEditorState extends State<VehicleEditor> {
         text: value is Map ? value['nombre']?.toString() : value?.toString(),
       );
     }
+    controls['kilometraje'] = TextEditingController();
     for (final key in [
       'color',
       'version',
@@ -508,11 +508,20 @@ class _VehicleEditorState extends State<VehicleEditor> {
           validator: (v) => v == null ? 'Selecciona una categoría.' : null,
         ),
         field('placa', 'Placa (pendiente si se deja vacío)'),
+        if (widget.vehicle?['kilometraje'] case final previous?)
+          HintBox(
+            'Último kilometraje registrado: ${formatMileage(previous)} km',
+          ),
         AutoRentTextField(
-          label: 'Kilometraje actual (máx. 999.999 km)',
+          label: 'Nuevo kilometraje (máx. 999.999 km)',
           controller: controls['kilometraje'],
           keyboardType: TextInputType.number,
-          validator: (value) => mileageError(value, allowEmpty: true),
+          inputFormatters: [mileageFormatter],
+          validator: (value) => mileageError(
+            value,
+            allowEmpty: true,
+            previous: int.tryParse('${widget.vehicle?['kilometraje']}'),
+          ),
         ),
         field('precio_dia', 'Tarifa diaria USD', number: true),
         DropdownButtonFormField<int>(
@@ -754,7 +763,8 @@ class _VehicleEditorState extends State<VehicleEditor> {
           'anio': number('anio'),
           'categoria_id': category,
           'placa': text('placa'),
-          'kilometraje': number('kilometraje'),
+          if (text('kilometraje') != null)
+            'kilometraje': parseMileage(text('kilometraje')),
           'precio_dia': text('precio_dia'),
           'ubicacion_actual_id': location,
           'estado_operativo': state,

@@ -43,6 +43,13 @@
       "when": 1795680000000,
       "tag": "0005_feedback_and_web_push",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796083200000,
+      "tag": "0006_vehicle_mileage",
+      "breakpoints": true
     }
   ]
 }

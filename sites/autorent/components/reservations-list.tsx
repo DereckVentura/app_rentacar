@@ -7,7 +7,8 @@ import { bookingLabel, canReview, dateLabel, ReservationDecision } from './reser
 import { ReservationRemoval } from './reservation-removal';
 import { ReservationFeedback } from './reservation-feedback';
 import { canvasPhoto, imageCanvas } from '../lib/browser-photos';
-import { mileageMessage, parseMileage } from '../lib/mileage';
+import { formatMileage, mileageIncreaseMessage, mileageInputDigits, mileageMessage, parseMileage } from '../lib/mileage';
+import { MileageInput } from './mileage-input';
 
 type Row = Record<string, any>;
 type Api = (path:string,method?:string,body?:Row)=>Promise<Row>;
@@ -24,6 +25,7 @@ export function ReservationsList({admin,api,onReview,onReceipt,onNotice,revision
   const [history,setHistory]=useState(false);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
   const [uploadingReceipt,setUploadingReceipt]=useState<number|null>(null);
+  const [mileageReservation,setMileageReservation]=useState<number|null>(null);
   const refresh=()=>setReload(n=>n+1);
   async function uploadReceipt(id:number,file:File){
     setUploadingReceipt(id);
@@ -61,19 +63,21 @@ export function ReservationsList({admin,api,onReview,onReceipt,onNotice,revision
     setExpired(view==='vencidas');setHistory(view==='historial');setOnlyOpen(false);setPage(1);
   }
 
-  async function action(r:Row, operation:'cancel'|'checkout'|'return') {
+  async function action(r:Row, operation:'cancel'|'checkout'|'return', entry='') {
     let body:Row={};
     if(operation==='cancel') {if(!window.confirm(`¿Cancelar la reserva ${r.codigo}?`))return;}
     else {
-      const entry=window.prompt(`Kilometraje ${operation==='checkout'?'de salida':'de regreso'} (máx. 999.999 km)`);
-      if(entry===null)return;
-      const km=parseMileage(entry);
+      const km=parseMileage(mileageInputDigits(entry));
       if(km===null){onNotice(mileageMessage);return;}
+      const previous=Math.max(r.kilometraje_actual??-1,r.km_salida??-1);
+      if(km<=previous){onNotice(mileageIncreaseMessage);return;}
+      const verified=operation==='checkout'&&r.documento?window.confirm('¿Confirmas que la licencia es válida?'):undefined;
+      if(verified===false)return;
       body={kilometraje:km,ubicacion_id:operation==='checkout'?r.pickup:r.dropoff,
-        licencia_valida:operation==='checkout'&&r.documento?window.confirm('¿Confirmas que la licencia es válida?'):undefined};
+        licencia_valida:verified};
     }
     setBusy(true);
-    try{await api(`${operation==='cancel'?'':'/admin'}/reservations/${r.id}/${operation}`,'POST',body);refresh();onNotice('Reserva actualizada.');}
+    try{await api(`${operation==='cancel'?'':'/admin'}/reservations/${r.id}/${operation}`,'POST',body);setMileageReservation(null);refresh();onNotice('Reserva actualizada.');}
     catch(e){onNotice((e as Error).message);refresh();}finally{setBusy(false);}
   }
   async function remove(r:Row) {
@@ -137,7 +141,22 @@ export function ReservationsList({admin,api,onReview,onReceipt,onNotice,revision
         <Trash2 size={19} aria-hidden="true"/>
        </button>}
       {admin&&r.telefono&&<p><a href={'tel:'+r.telefono}>Llamar</a> · <a href={'https://wa.me/'+r.telefono.replace(/\D/g,'')} target="_blank" rel="noreferrer">WhatsApp</a></p>}
-      {admin&&(['pagada','en_curso'].includes(r.estado)||(r.estado==='confirmada'&&!r.confirmed_at))&&<button type="button" className="button outline small" disabled={busy} onClick={()=>void action(r,r.estado==='en_curso'?'return':'checkout')}>{r.estado==='en_curso'?'Registrar devolución':'Registrar entrega'}</button>}
+      {admin&&(['pagada','en_curso'].includes(r.estado)||(r.estado==='confirmada'&&!r.confirmed_at))&&(
+        mileageReservation===r.id?<form onSubmit={event=>{
+          event.preventDefault();
+          const reading=String(new FormData(event.currentTarget).get('kilometraje')??'');
+          void action(r,r.estado==='en_curso'?'return':'checkout',reading);
+        }}>
+          <label>Kilometraje {r.estado==='en_curso'?'de regreso':'de salida'} (máx. 999.999 km)
+            {(r.kilometraje_actual??r.km_salida)!=null&&<small>Último registrado: {formatMileage(Math.max(r.kilometraje_actual??0,r.km_salida??0))} km</small>}
+            <MileageInput required/>
+          </label>
+          <button type="submit" className="button gold small" disabled={busy}>Guardar kilometraje</button>
+          <button type="button" className="button outline small" disabled={busy} onClick={()=>setMileageReservation(null)}>Volver</button>
+        </form>:<button type="button" className="button outline small" disabled={busy} onClick={()=>setMileageReservation(r.id)}>
+          {r.estado==='en_curso'?'Registrar devolución':'Registrar entrega'}
+        </button>
+      )}
     </article>)}</div>}
     {pages>1&&<div className="control-row reservation-pages"><button type="button" className="button outline small" disabled={page<=1||loading} onClick={()=>{setLoading(true);setPage(page-1);}}>Anterior</button><span>Página {page} de {pages}</span><button type="button" className="button outline small" disabled={page>=pages||loading} onClick={()=>{setLoading(true);setPage(page+1);}}>Siguiente</button></div>}
   </section>;
